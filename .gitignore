@@ -1,0 +1,30 @@
+# Build outputs
+*.o
+*.obj
+*.exe
+*.out
+flightsim
+flightsim_mcu
+a.out
+
+# CMake
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps/
+
+# Generated telemetry
+log.csv
+
+# IDE / OS
+.vs/
+*.user
+*.userosscache
+*.sln.docstates
+.DS_Store
+Thumbs.db
