@@ -1,4 +1,4 @@
-# FlightSim
+# FlightSim (Work In Progress)
 
 Modular C++ **desktop flight simulation** with a **fixed-rate control loop**, simplified **6-DOF rigid-body** dynamics, **PID / PD** control, and **CSV telemetry**. A second executable uses the same control and plant code with an **MCU-oriented port layer** (no file logging, no OS scheduler sleep, deterministic sensor path) as a stepping stone toward bare-metal **STM32** bring-up.
 
