@@ -51,6 +51,9 @@ void PhysicsEngine::update(SystemState& state, float dt) {
     gustZ_ = 0.0f;
 #endif
 
+    // Publish the non-gravitational part for the accelerometer model.
+    state.specificForceEarth = a_earth - g_earth;
+
     state.velocity = state.velocity + a_earth * dt;
     state.position = state.position + state.velocity * dt;
 

@@ -1,5 +1,5 @@
 #include "core/SystemState.h"
-#include "core/Math3D.h"
+#include "flight/math3d.h"
 #include "core/Metrics.h"
 #include "core/Scheduler.h"
 
@@ -9,10 +9,12 @@
 #include <cmath>
 #include <cstring>
 
-#include "sensors/IMU.h"
+#include "sensors/Barometer.h"
+#include "simulation/SyntheticImu.h"
 #include "control/FlightController.h"
 #include "actuators/Motor.h"
 #include "simulation/PhysicsEngine.h"
+#include "simulation/HandheldPlant.h"
 #include "telemetry/Logger.h"
 #include "simulation/VehicleConstants.h"
 
@@ -59,15 +61,24 @@ bool parse_bench_args(int argc, char** argv, int& out_steps) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // --handheld: prescribed tilt, board supported. The regime the desk demo
+    // and Phase 4 HIL actually run in, and the only one where accel-based
+    // roll/pitch is observable -- see estimator note in README.
+    bool handheld_mode = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--handheld") == 0) handheld_mode = true;
+    }
     int bench_steps = 6000;
     const bool bench = parse_bench_args(argc, argv, bench_steps);
 
     SystemState state{};
 
-    IMU imu;
+    Barometer baro;
+    SyntheticImu imuModel;
     FlightController controller;
     Motor motor;
     PhysicsEngine physics;
+    HandheldPlant handheld;
     Logger logger("log.csv");
 
     Scheduler scheduler(100.0f);   // 100 Hz loop
@@ -91,7 +102,7 @@ int main(int argc, char** argv) {
     state.motorOutput = Vehicle::hoverThrottle01();
     state.commandedThrottle = Vehicle::hoverThrottle01();
     state.commandedTorqueBody = Vec3::zero();
-    state.targetAltitude = 100.0f;
+    state.targetAltitude = handheld_mode ? 1.0f : 100.0f;
 
     const float dt = 0.01f;   // 100 Hz
     float time = 0.0f;
@@ -144,15 +155,22 @@ int main(int argc, char** argv) {
                 metrics_ptr->mark_iteration_wall_start();
             }
 
-            imu.update(state);
+            baro.update(state);
+            const flight::ImuSample imuSample = imuModel.sample(state, dt);
 
-            state.targetAltitude = 100.0f;
+            state.targetAltitude = handheld_mode ? 1.0f : 100.0f;
 
-            controller.update(state, dt);
+            controller.update(state, imuSample, dt);
 
-            motor.apply(state, state.commandedThrottle, dt);
+            if (handheld_mode) {
+                // Attitude is imposed, not integrated: the hand is the plant.
+                // The flight core cannot tell the difference, which is the point.
+                handheld.update(state, time + dt, dt);
+            } else {
+                motor.apply(state, state.commandedThrottle, dt);
+                physics.update(state, dt);
+            }
 
-            physics.update(state, dt);
 
             time += dt;
             ++step;

@@ -79,6 +79,11 @@ inline Vec3 rotateBodyToEarth(Quat q, Vec3 v) {
     return v + t * q.w + cross(qv, t);
 }
 
+// Rotate Earth ENU vector into the body frame using q (body -> Earth)
+inline Vec3 rotateEarthToBody(Quat q, Vec3 v) {
+    return rotateBodyToEarth(quatConj(quatNormalize(q)), v);
+}
+
 // Quaternion kinematics: dq/dt = 0.5 * q * (0, omega_body), omega in rad/s
 inline Quat quatDerivative(Quat q, Vec3 omega) {
     Quat wq{0.0f, omega.x, omega.y, omega.z};

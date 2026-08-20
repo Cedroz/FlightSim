@@ -1,37 +1,44 @@
-# Compiler and Flags
 CXX = g++
-CXXFLAGS = -Wall -I. -std=c++17 -DFLIGHTSIM_PLATFORM_HOST=1
+CXXFLAGS = -Wall -Wextra -I. -std=c++17
+HOSTFLAGS = $(CXXFLAGS) -DFLIGHTSIM_PLATFORM_HOST=1
 
-# List all your .cpp files here
-SOURCES = main.cpp \
-          port/host/PlatformHost.cpp \
-          core/Scheduler.cpp \
-          core/Metrics.cpp \
-          simulation/PhysicsEngine.cpp \
-          sensors/IMU.cpp \
-          control/FlightController.cpp \
-          control/AttitudeController.cpp \
-          actuators/Motor.cpp \
-          telemetry/Logger.cpp \
-		  control/PID.cpp
+# Portable flight software: no OS, no HAL, no simulator. Compiled on its own so a
+# stray include of simulation/ or port/ breaks the build immediately.
+FLIGHT_SOURCES = flight/attitude_estimator.cpp \
+                 flight/attitude_control.cpp \
+                 flight/elevon_mixer.cpp \
+                 flight/flight_core.cpp
 
-# Turn .cpp list into .o (object) files
-OBJECTS = $(SOURCES:.cpp=.o)
+# Host-only: plant, sensor models, telemetry, scheduling.
+SIM_SOURCES = main.cpp \
+              port/host/PlatformHost.cpp \
+              core/Scheduler.cpp \
+              core/Metrics.cpp \
+              simulation/PhysicsEngine.cpp \
+              simulation/HandheldPlant.cpp \
+              simulation/SyntheticImu.cpp \
+              sensors/Barometer.cpp \
+              control/FlightController.cpp \
+              control/PID.cpp \
+              actuators/Motor.cpp \
+              telemetry/Logger.cpp
 
-# The name of your finished program
 TARGET = flightsim
+TEST_TARGET = flight_tests
 
-# Default rule: build the whole thing
 all: $(TARGET)
 
-# Link the object files into the final executable
-$(TARGET): $(OBJECTS)
-	$(CXX) $(CXXFLAGS) $(OBJECTS) -o $(TARGET)
+$(TARGET): $(SIM_SOURCES) $(FLIGHT_SOURCES)
+	$(CXX) $(HOSTFLAGS) $^ -o $@
 
-# Rule for compiling .cpp to .o
-%.o: %.cpp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+# Run the flight-core tests. These need no hardware and no simulator.
+$(TEST_TARGET): tests/test_flight.cpp $(FLIGHT_SOURCES)
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
-# Clean up build files
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
 clean:
-	rm -f $(OBJECTS) $(TARGET) log.csv
+	rm -f $(TARGET) $(TEST_TARGET) log.csv
+
+.PHONY: all test clean

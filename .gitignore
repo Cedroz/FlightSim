@@ -5,6 +5,7 @@
 *.out
 flightsim
 flightsim_mcu
+flight_tests
 a.out
 
 # CMake

@@ -18,7 +18,7 @@ float percentile_sorted(std::vector<float> sorted, float p01) {
 }  // namespace
 
 void MetricsCollector::mark_iteration_wall_start() {
-    const auto now = std::chrono::high_resolution_clock::now();
+    const auto now = std::chrono::steady_clock::now();
     if (have_prev_wall_) {
         const float ms = std::chrono::duration<float, std::milli>(now - prev_wall_).count();
         period_ms_.push_back(ms);
@@ -29,13 +29,21 @@ void MetricsCollector::mark_iteration_wall_start() {
 
 void MetricsCollector::record_step(const SystemState& state, float sim_time_s, float target_alt_m,
                                    int step_index, float steady_state_begin_s) {
+    const float roll_true = state.orientation.roll;
+    const float pitch_true = state.orientation.pitch;
+
     if (sim_time_s >= steady_state_begin_s) {
         const float e = state.altitudeMeasured - target_alt_m;
         alt_abs_err_steady_.push_back(std::fabs(e));
+
+        // Estimator quality: what the filter believes minus what is true.
+        constexpr float kRad2Deg = 57.2957795f;
+        roll_est_err_deg_.push_back((state.attitudeEstimate.roll - roll_true) * kRad2Deg);
+        pitch_est_err_deg_.push_back((state.attitudeEstimate.pitch - pitch_true) * kRad2Deg);
     }
 
-    const float roll = state.orientation.roll;
-    const float pitch = state.orientation.pitch;
+    const float roll = roll_true;
+    const float pitch = pitch_true;
     if (std::fabs(roll) < kAngleBandRad_ && std::fabs(pitch) < kAngleBandRad_) {
         ++in_band_streak_;
         if (in_band_streak_ == kSettleConsecutive_ && settle_step_ < 0) {
@@ -131,6 +139,31 @@ void MetricsCollector::print_report(float nominal_dt_s, float steady_state_begin
         printf("  mean_abs_m          %.6f\n", mean_abs);
         printf("  rmse_m              %.6f\n", rmse);
         printf("  max_abs_m           %.6f\n", mx);
+    }
+
+    if (roll_est_err_deg_.empty()) {
+        printf("Estimator error:      (no samples in steady window)\n");
+    } else {
+        auto stats = [](const std::vector<float>& v, float& mean_abs, float& rmse, float& mx) {
+            double s = 0.0, sq = 0.0;
+            mx = 0.0f;
+            for (float e : v) {
+                s += std::fabs(static_cast<double>(e));
+                sq += static_cast<double>(e) * static_cast<double>(e);
+                mx = std::max(mx, std::fabs(e));
+            }
+            const double n = static_cast<double>(v.size());
+            mean_abs = static_cast<float>(s / n);
+            rmse = static_cast<float>(std::sqrt(sq / n));
+        };
+        float rm = 0.0f, rr = 0.0f, rx = 0.0f, pm = 0.0f, pr = 0.0f, px = 0.0f;
+        stats(roll_est_err_deg_, rm, rr, rx);
+        stats(pitch_est_err_deg_, pm, pr, px);
+        printf("Estimator error:      n=%zu (estimate - truth, steady window)\n",
+               roll_est_err_deg_.size());
+        printf("  roll  mean|e| / rmse / max_deg   %.4f / %.4f / %.4f\n", rm, rr, rx);
+        printf("  pitch mean|e| / rmse / max_deg   %.4f / %.4f / %.4f\n", pm, pr, px);
+        printf("  (yaw omitted: gyro-only, unbounded without a magnetometer)\n");
     }
 
     if (settle_step_ < 0) {

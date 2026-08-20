@@ -1,4 +1,4 @@
-#include "IMU.h"
+#include "Barometer.h"
 
 #if !defined(FLIGHTSIM_PLATFORM_MCU)
 #include <random>
@@ -13,7 +13,7 @@ std::normal_distribution<float> gAltNoise{0.0f, 0.028f};
 
 #endif
 
-void IMU::update(SystemState& state) {
+void Barometer::update(SystemState& state) {
 #if defined(FLIGHTSIM_PLATFORM_MCU)
     state.altitudeMeasured = state.altitude;
 #else

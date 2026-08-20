@@ -5,9 +5,10 @@
 
 #include "actuators/Motor.h"
 #include "control/FlightController.h"
-#include "core/Math3D.h"
+#include "flight/math3d.h"
 #include "core/SystemState.h"
-#include "sensors/IMU.h"
+#include "sensors/Barometer.h"
+#include "simulation/SyntheticImu.h"
 #include "simulation/PhysicsEngine.h"
 #include "simulation/VehicleConstants.h"
 
@@ -43,7 +44,8 @@ int main() {
     SystemState state{};
     init_state(state);
 
-    IMU imu;
+    Barometer baro;
+    SyntheticImu imuModel;
     FlightController controller;
     Motor motor;
     PhysicsEngine physics;
@@ -55,9 +57,10 @@ int main() {
 #else
     for (;;) {
 #endif
-        imu.update(state);
+        baro.update(state);
+        const flight::ImuSample imuSample = imuModel.sample(state, dt);
         state.targetAltitude = 100.0f;
-        controller.update(state, dt);
+        controller.update(state, imuSample, dt);
         motor.apply(state, state.commandedThrottle, dt);
         physics.update(state, dt);
         (void)port::uptime_ms();
